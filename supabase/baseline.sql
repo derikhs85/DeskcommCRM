@@ -98703,25 +98703,44 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_empresa uuid;
 begin
-  if new.company_id is null then
+  if tg_op = 'UPDATE'
+     and new.company_id is not distinct from old.company_id
+     and new.person_id is not distinct from old.person_id then
     return null;
   end if;
-  if tg_op = 'UPDATE' and new.company_id is not distinct from old.company_id then
+  -- O vínculo direto vence. Sem ele, vale a empresa da PESSOA: a tela
+  -- "Adicionar pessoa com contato" grava o vínculo em `company_people` ANTES
+  -- de criar o contato, então o gatilho de `company_people` não o alcança.
+  -- Pessoa em mais de uma empresa com dono: a principal, depois a mais recente.
+  v_empresa := new.company_id;
+  if v_empresa is null and new.person_id is not null then
+    select cp.company_id into v_empresa
+      from public.company_people cp
+      join public.companies co on co.id = cp.company_id
+     where cp.organization_id = new.organization_id
+       and cp.person_id = new.person_id
+       and co.carteira_user_id is not null
+     order by cp.is_primary desc, cp.created_at desc
+     limit 1;
+  end if;
+  if v_empresa is null then
     return null;
   end if;
-  perform public.fn_contato_herda_dono_da_empresa(new.organization_id, new.id, new.company_id);
+  perform public.fn_contato_herda_dono_da_empresa(new.organization_id, new.id, v_empresa);
   return null;
 end;
 $$;
 
 revoke execute on function public.fn_contacts_herda_dono_da_empresa() from public, anon, authenticated;
 
--- AFTER e só na coluna `company_id`: a porta do contato grava as colunas da
--- carteira, não `company_id`, então este gatilho não dispara a si mesmo.
+-- AFTER e só nas colunas do vínculo: a porta do contato grava as colunas da
+-- carteira, não `company_id`/`person_id`, então este gatilho não dispara a si mesmo.
 drop trigger if exists trg_contacts_herda_dono_da_empresa on public.contacts;
 create trigger trg_contacts_herda_dono_da_empresa
-  after insert or update of company_id on public.contacts
+  after insert or update of company_id, person_id on public.contacts
   for each row execute function public.fn_contacts_herda_dono_da_empresa();
 
 create or replace function public.fn_company_people_herda_dono_da_empresa()

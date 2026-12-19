@@ -260,6 +260,19 @@ describe("carteira da empresa (9900) — dono por CNPJ, herança e transferênci
            values ('${ORG}', '${OUTRA}', '${pessoa}');`);
     expect(donoDoContato(contatoDaPessoa)).toBe(VEND_DF);
 
+    // A ordem da tela "Adicionar pessoa com contato": o vínculo nasce ANTES do
+    // contato, e o contato chega só com `person_id`. Tem de herdar igual.
+    const pessoaPrimeiro = randomUUID();
+    const contatoDepois = randomUUID();
+    sql(`
+      insert into public.people (id, organization_id, full_name) values ('${pessoaPrimeiro}', '${ORG}', 'Pessoa Primeiro');
+      insert into public.company_people (organization_id, company_id, person_id)
+        values ('${ORG}', '${OUTRA}', '${pessoaPrimeiro}');
+      insert into public.contacts (id, organization_id, display_name, person_id)
+        values ('${contatoDepois}', '${ORG}', 'Contato Depois Do Vinculo', '${pessoaPrimeiro}');
+    `);
+    expect(donoDoContato(contatoDepois)).toBe(VEND_DF);
+
     // A sessão também cria contato ligado: herda sem tocar nas colunas da carteira.
     const daSessao = randomUUID();
     expect(
@@ -273,9 +286,9 @@ describe("carteira da empresa (9900) — dono por CNPJ, herança e transferênci
 
     sql(`
       update public.contacts set company_id = null where id = '${CONTATO_SOLTO}';
-      delete from public.contacts where id in ('${novo}', '${contatoDaPessoa}', '${daSessao}');
-      delete from public.company_people where person_id = '${pessoa}';
-      delete from public.people where id = '${pessoa}';
+      delete from public.contacts where id in ('${novo}', '${contatoDaPessoa}', '${daSessao}', '${contatoDepois}');
+      delete from public.company_people where person_id in ('${pessoa}', '${pessoaPrimeiro}');
+      delete from public.people where id in ('${pessoa}', '${pessoaPrimeiro}');
     `);
   });
 
