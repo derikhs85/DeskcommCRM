@@ -67,6 +67,9 @@ vi.mock("@/lib/supabase/admin", () => ({
 vi.mock("@/lib/crm-b2b/import-carteira", () => ({
   definirCarteiraDoLote: (...args: unknown[]) => h.carteira(...args),
 }));
+vi.mock("@/lib/crm-b2b/import-empresas-do-lote", () => ({
+  definirEmpresasDoLote: vi.fn(async () => ({ definidas: 0, puladas: 0, falhas: 0 })),
+}));
 vi.mock("@/lib/users/nome-do-atendente", () => ({
   nomesDosAtendentes: vi.fn(async () => new Map([["u-dono", "Carla Dono"]])),
 }));

@@ -1940,6 +1940,13 @@ export const AUDIT_ACTIONS = [
   // `onboarding.quadro_pulado`: sem rastro ninguém explica por que uma
   // configuração pronta não foi aplicada).
   "onboarding.blueprint_pulado",
+  // 9900 — o dono da EMPRESA (CNPJ) mudou. `resource_id` é a empresa; metadata:
+  // antes, depois e quantos contatos passaram ao novo dono junto com ela.
+  "company.carteira_changed",
+  // 9900 — a carteira inteira de um vendedor passou a outro (férias, recesso,
+  // desligamento). metadata: de, para e as contagens de empresas, contatos e
+  // negócios que mudaram de mão.
+  "carteira.transferred",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

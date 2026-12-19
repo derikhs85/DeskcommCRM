@@ -12,6 +12,7 @@ import {
 } from "@/lib/crm-b2b/import-previa";
 import { nomesDosAtendentes } from "@/lib/users/nome-do-atendente";
 import { definirCarteiraDoLote } from "@/lib/crm-b2b/import-carteira";
+import { definirEmpresasDoLote } from "@/lib/crm-b2b/import-empresas-do-lote";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { donoDaImportacaoSchema, importColumnMappingSchema } from "@/lib/crm-b2b/schemas";
 import {
@@ -310,6 +311,18 @@ export async function POST(req: NextRequest): Promise<Response> {
           })
         : null;
 
+    // 9900: as EMPRESAS que o lote tocou e que ainda não têm dono vão para o mesmo
+    // dono (e levam os seus contatos). Mesma condição dos contatos: pessoa por trás.
+    const empresas =
+      carteira && autorId && donoId
+        ? await definirEmpresasDoLote(createAdminClient(), {
+            organizationId: authz.organizationId,
+            batchId: batch.id,
+            atorId: autorId,
+            donoId,
+          })
+        : null;
+
     await audit({
       organizationId: authz.organizationId,
       actorUserId: autorId,
@@ -321,6 +334,7 @@ export async function POST(req: NextRequest): Promise<Response> {
       metadata: {
         ...summary,
         ...(carteira ? { carteira_dono: donoId, carteira } : {}),
+        ...(empresas ? { carteira_empresas: empresas } : {}),
       } as unknown as Record<string, unknown>,
     });
 
@@ -329,7 +343,7 @@ export async function POST(req: NextRequest): Promise<Response> {
         batch_id: batch.id,
         suggested_mapping: suggestColumnMapping(parsed.sheet.headers),
         headers: parsed.sheet.headers,
-        ...(carteira ? { carteira: { dono_user_id: donoId, ...carteira } } : {}),
+        ...(carteira ? { carteira: { dono_user_id: donoId, ...carteira, ...(empresas ? { empresas } : {}) } } : {}),
         ...summary,
       },
       { requestId, status: 201 },

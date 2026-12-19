@@ -11,6 +11,7 @@ import { TeamMembersClient } from "./_components/TeamMembersClient";
 import { TeamInvitesClient } from "./_components/TeamInvitesClient";
 import { AttendantsClient } from "./_components/AttendantsClient";
 import { SectorsClient } from "./_components/SectorsClient";
+import { TransferirCarteiraClient } from "./_components/TransferirCarteiraClient";
 import { fusoUtilizavel } from "@/lib/tempo/fusos";
 import { moduloLigado } from "@/lib/instalacao/modulos";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -138,6 +139,9 @@ export default async function TeamPage({
             (as rotas são admin-only). Ver `docs/testing/user-journey-map.md`.
           */}
           {isManager ? <TeamInvitesClient canManage={isAdmin} /> : null}
+          {/* 9900 — passar a carteira inteira de um vendedor para outro
+              (férias, recesso, desligamento). A rota e o banco cobram manager+. */}
+          {isManager ? <TransferirCarteiraClient /> : null}
         </TabsContent>
         <TabsContent value="attendants" className="mt-4">
           {isManager ? (

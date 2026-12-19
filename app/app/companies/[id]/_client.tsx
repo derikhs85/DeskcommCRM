@@ -19,6 +19,7 @@ import { BuscarEEscolher, mensagemDeErro, type Opcao } from "@/components/crm-b2
 import { CamposDoVinculo, VINCULO_VAZIO, type Vinculo } from "@/components/crm-b2b/CamposDoVinculo";
 import { AdicionarPessoaComContato } from "@/components/crm-b2b/AdicionarPessoaComContato";
 import { EditarVinculo, type VinculoEmEdicao } from "@/components/crm-b2b/EditarVinculo";
+import { CartaoDaCarteiraDaEmpresa } from "@/components/crm-b2b/CartaoDaCarteiraDaEmpresa";
 import { useAuth } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
 import { ROLE_RANK } from "@/lib/auth/types";
@@ -268,6 +269,9 @@ export function CompanyDetailClient({ id }: Props) {
           ) : null}
         </div>
       </div>
+
+      {/* 9900 — o vendedor dono da empresa: os contatos dela seguem este dono. */}
+      <CartaoDaCarteiraDaEmpresa companyId={id} aoSalvar={() => void load()} />
 
       <div className="grid gap-4 md:grid-cols-2">
         <Card className="space-y-2 p-4">
