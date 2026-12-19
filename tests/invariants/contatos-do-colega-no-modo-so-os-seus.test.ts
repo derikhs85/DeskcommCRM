@@ -334,12 +334,12 @@ describe("#4381 — no modo \"Só os seus\", a opção esconde os contatos de ou
     // O ramo do recorte só paga quando ele está LIGADO: com a opção desligada a
     // função por contato não é chamada nenhuma vez, nem uma para 300 linhas.
     expect(
-      chamadasDe(AGENTE_A, consulta, "fn_contact_visivel_por_dono"),
+      chamadasDe(AGENTE_A, consulta, "fn_contact_visivel_para_o_atendente"),
     ).toBe(0);
     // Controle positivo do zero acima: com a opção LIGADA a mesma função é
     // chamada — o zero é do desenho, não de um coletor que não contou.
     expect(
-      chamadasDe(AGENTE_A, `select count(*) from public.contacts where organization_id = '${ORG}';`, "fn_contact_visivel_por_dono"),
+      chamadasDe(AGENTE_A, `select count(*) from public.contacts where organization_id = '${ORG}';`, "fn_contact_visivel_para_o_atendente"),
     ).toBeGreaterThan(0);
 
     // A função por linha da primeira versão não sobrevive: nada a chamar 300 vezes.

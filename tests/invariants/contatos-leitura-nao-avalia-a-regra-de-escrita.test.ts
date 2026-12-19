@@ -215,18 +215,20 @@ function decisao(tabela: string, cmd: string): string {
  * organizações. Com os settings de fábrica (modo `own_and_unassigned` e opção
  * desligada), a função tem de decidir exatamente como a leitura antiga por
  * organização; é essa a igualdade que este caso prova. A fatia do recorte novo
- * (modo `own` + opção ligada) tem invariante próprio
+ * (modo `own` + opção ligada) tem invariante próprio — e, desde a 9901, a
+ * carteira também entra nela (`carteira-privada.test.ts`); aqui a carteira é
+ * nula, que é o estado de fábrica
  * (`contatos-do-colega-no-modo-so-os-seus.test.ts`).
  */
 const UNIVERSO_CONTATOS = `
   (values
-    ('${ORG_A}'::uuid, 'dddddddd-5422-6000-8000-000000000001'::uuid, null::uuid,       'propria'),
-    ('${ORG_A}'::uuid, 'dddddddd-5422-6000-8000-000000000002'::uuid, '${ADMIN_A}'::uuid, 'propria'),
-    ('${ORG_A}'::uuid, 'dddddddd-5422-6000-8000-000000000003'::uuid, '${AGENT_A}'::uuid, 'propria'),
-    ('${ORG_A}'::uuid, 'dddddddd-5422-6000-8000-000000000004'::uuid, '${ADMIN_B}'::uuid, 'propria'),
-    ('${ORG_B}'::uuid, 'dddddddd-5422-6000-8000-000000000005'::uuid, null::uuid,       'alheia'),
-    ('${ORG_B}'::uuid, 'dddddddd-5422-6000-8000-000000000006'::uuid, '${ADMIN_A}'::uuid, 'alheia')
-  ) v(organization_id, id, created_by_user_id, ponto)
+    ('${ORG_A}'::uuid, 'dddddddd-5422-6000-8000-000000000001'::uuid, null::uuid,       'propria', null::uuid),
+    ('${ORG_A}'::uuid, 'dddddddd-5422-6000-8000-000000000002'::uuid, '${ADMIN_A}'::uuid, 'propria', null::uuid),
+    ('${ORG_A}'::uuid, 'dddddddd-5422-6000-8000-000000000003'::uuid, '${AGENT_A}'::uuid, 'propria', null::uuid),
+    ('${ORG_A}'::uuid, 'dddddddd-5422-6000-8000-000000000004'::uuid, '${ADMIN_B}'::uuid, 'propria', null::uuid),
+    ('${ORG_B}'::uuid, 'dddddddd-5422-6000-8000-000000000005'::uuid, null::uuid,       'alheia', null::uuid),
+    ('${ORG_B}'::uuid, 'dddddddd-5422-6000-8000-000000000006'::uuid, '${ADMIN_A}'::uuid, 'alheia', null::uuid)
+  ) v(organization_id, id, created_by_user_id, ponto, carteira_user_id)
 `;
 
 function divergenciasDeAlcance(): string[] {

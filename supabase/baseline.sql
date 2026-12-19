@@ -98891,6 +98891,197 @@ grant execute on function public.fn_transferir_carteira(uuid, uuid, uuid, uuid, 
   to service_role;
 
 
+-- ---- carteira privada: contatos e empresas de outros vendedores fora da leitura e da escrita do Atendente (migration 9901) ----
+-- 9901: carteira privada — contatos e empresas de outros vendedores ficam fora da leitura e da escrita do Atendente
+--
+-- ─── O recorte é o MESMO da 9696 ────────────────────────────────────────────
+--
+-- `fn_contact_scope()` já resolve, uma vez por consulta, se a organização está
+-- no recorte: papel `agent` E `visibility_mode = 'own'` E a chave
+-- `settings.crm.esconder_contatos_de_outros_vendedores = true`. Esta migration
+-- reaproveita essa resposta para contatos E empresas — uma chave só, um lugar
+-- só para ligar: a carteira de um vendedor não pode ficar escondida pela metade.
+--
+-- ─── O que "sem dono" quer dizer aqui ───────────────────────────────────────
+--
+-- Contato sem carteira continua na régua da 9696 (visível como fila quando
+-- ninguém o criou nem o atende). Empresa sem carteira continua visível: é a
+-- base de prospecção, de onde o vendedor puxa empresa nova para si.
+--
+-- ─── Por que a leitura de empresa olha os contatos por função DEFINER ───────
+--
+-- A empresa do colega aparece para quem atende um contato dela (a conversa ou o
+-- negócio estão com ele): sem isto a pré-venda abre a conversa e não vê de que
+-- empresa o cliente é. A pergunta cruza `contacts`, `crm_leads` e
+-- `conversations`; feita na policy, passaria pela RLS de cada uma a cada linha.
+-- Na função DEFINER, só no ramo do recorte e só para empresa com dono alheio.
+
+-- ─── (A) contato: a carteira entra na régua ─────────────────────────────────
+
+create or replace function public.fn_contact_visivel_para_o_atendente(
+  p_organization_id uuid,
+  p_contact_id uuid,
+  p_created_by_user_id uuid,
+  p_carteira_user_id uuid
+)
+returns boolean
+language plpgsql stable security definer
+set search_path = public
+as $$
+declare
+  v_eu uuid := (select auth.uid());
+begin
+  if not exists (
+    select 1 from public.fn_user_org_ids() o where o = p_organization_id
+  ) then
+    raise exception 'caller_not_authorized_for_org';
+  end if;
+
+  -- O cliente da minha carteira: sempre.
+  if p_carteira_user_id is not null and p_carteira_user_id = v_eu then
+    return true;
+  end if;
+
+  -- O negócio ou a conversa estão comigo: vejo a ficha, de quem for a carteira.
+  if exists (
+       select 1 from public.crm_leads l
+        where l.organization_id = p_organization_id
+          and l.contact_id = p_contact_id
+          and l.owner_user_id = v_eu
+     )
+     or exists (
+       select 1 from public.conversations c
+        where c.organization_id = p_organization_id
+          and c.contact_id = p_contact_id
+          and c.assigned_to_user_id = v_eu
+     ) then
+    return true;
+  end if;
+
+  -- Na carteira de OUTRO vendedor: fora, mesmo que eu tenha criado a ficha.
+  if p_carteira_user_id is not null then
+    return false;
+  end if;
+
+  -- Sem carteira: a régua da 9696 — quem criou vê; sem criador e sem ninguém
+  -- atendendo, é fila e todos veem.
+  if p_created_by_user_id is not null then
+    return p_created_by_user_id = v_eu;
+  end if;
+  return not exists (
+           select 1 from public.crm_leads l
+            where l.organization_id = p_organization_id
+              and l.contact_id = p_contact_id
+              and l.owner_user_id is not null
+         )
+     and not exists (
+           select 1 from public.conversations c
+            where c.organization_id = p_organization_id
+              and c.contact_id = p_contact_id
+              and c.assigned_to_user_id is not null
+         );
+end;
+$$;
+
+revoke all on function public.fn_contact_visivel_para_o_atendente(uuid, uuid, uuid, uuid) from public, anon;
+grant execute on function public.fn_contact_visivel_para_o_atendente(uuid, uuid, uuid, uuid) to authenticated, service_role;
+
+
+-- ─── (B) empresa: a carteira de outro vendedor fica fora ────────────────────
+
+create or replace function public.fn_empresa_atendida_por_mim(
+  p_organization_id uuid,
+  p_company_id uuid
+)
+returns boolean
+language plpgsql stable security definer
+set search_path = public
+as $$
+declare
+  v_eu uuid := (select auth.uid());
+begin
+  if not exists (
+    select 1 from public.fn_user_org_ids() o where o = p_organization_id
+  ) then
+    raise exception 'caller_not_authorized_for_org';
+  end if;
+  -- Algum contato da empresa (direto ou pela pessoa decisora) tem negócio ou
+  -- conversa comigo.
+  return exists (
+    select 1
+      from public.contacts ct
+     where ct.organization_id = p_organization_id
+       and (
+         ct.company_id = p_company_id
+         or exists (
+              select 1 from public.company_people cp
+               where cp.organization_id = p_organization_id
+                 and cp.company_id = p_company_id
+                 and cp.person_id = ct.person_id
+            )
+       )
+       and (
+         exists (
+           select 1 from public.crm_leads l
+            where l.organization_id = p_organization_id
+              and l.contact_id = ct.id
+              and l.owner_user_id = v_eu
+         )
+         or exists (
+           select 1 from public.conversations c
+            where c.organization_id = p_organization_id
+              and c.contact_id = ct.id
+              and c.assigned_to_user_id = v_eu
+         )
+       )
+  );
+end;
+$$;
+
+revoke all on function public.fn_empresa_atendida_por_mim(uuid, uuid) from public, anon;
+grant execute on function public.fn_empresa_atendida_por_mim(uuid, uuid) to authenticated, service_role;
+
+
+-- ─── (C) os vínculos acompanham a empresa ───────────────────────────────────
+--
+-- O `exists` em `companies` passa pela RLS de `companies` (acima), então o
+-- vínculo de empresa escondida também some — e não se cria nem se mexe nele.
+
+
+-- ─── (D) no recorte, a empresa que o Atendente cria nasce na carteira dele ──
+--
+-- Sem isto, a empresa criada por um vendedor nasce SEM dono e fica visível
+-- para todos — o contrário do que o recorte promete. Roda DEPOIS da guarda
+-- `trg_companies_carteira_so_pelo_servidor` (ordem alfabética dos gatilhos
+-- BEFORE): a guarda confere o que a SESSÃO mandou, e este gatilho preenche.
+
+create or replace function public.fn_companies_nasce_na_carteira_de_quem_cria()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_eu uuid := (select auth.uid());
+begin
+  if v_eu is null or new.carteira_user_id is not null then
+    return new;
+  end if;
+  if exists (
+       select 1 from public.fn_contact_scope() s
+        where s.organization_id = new.organization_id
+          and not s.org_wide_read
+     ) then
+    new.carteira_user_id := v_eu;
+    new.carteira_origem := 'manual';
+    new.carteira_definida_em := now();
+  end if;
+  return new;
+end;
+$$;
+
+revoke execute on function public.fn_companies_nasce_na_carteira_de_quem_cria() from public, anon, authenticated;
+
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
 --
 -- ⚠️ DE PROPÓSITO, NENHUMA FUNÇÃO É CRIADA DEPOIS DESTE BLOCO. Apêndice que cria
@@ -107085,3 +107276,92 @@ begin
   revoke select on public.catalog_products from authenticated;
   execute format('grant select (%s) on public.catalog_products to authenticated', colunas);
 end $$;
+
+-- ---- carteira privada — POLICY e gatilho (migration 9901) ----
+-- Espelho de supabase/migrations/20261219200000_9901_carteira_privada_contatos_e_empresas.
+-- No FIM do arquivo, depois dos blocos que recriam a leitura de contatos da 9696:
+-- a definição que vale é a última. As funções que estas policies chamam ficam
+-- no bloco da 9901 antes da varredura de anon.
+drop policy if exists tenant_isolation_contacts_read on public.contacts;
+create policy tenant_isolation_contacts_read on public.contacts
+  for select using (
+    -- 1. plataforma.
+    (select public.fn_is_platform_admin())
+    -- 2. papel amplo, modo não estrito ou opção desligada: a organização toda.
+    or organization_id in (select s.organization_id from public.fn_contact_scope() s where s.org_wide_read)
+    -- 3. o recorte: `agent` em "Só os seus" com a opção ligada — a régua por
+    --    contato, com a carteira (9901). Chamada só quando `org_wide_read` é falso.
+    or (
+      organization_id in (select s.organization_id from public.fn_contact_scope() s where not s.org_wide_read)
+      and public.fn_contact_visivel_para_o_atendente(organization_id, id, created_by_user_id, carteira_user_id)
+    )
+  );
+drop policy if exists companies_select on public.companies;
+create policy companies_select on public.companies
+  for select using (
+    organization_id in (select s.organization_id from public.fn_contact_scope() s where s.org_wide_read)
+    or (
+      organization_id in (select s.organization_id from public.fn_contact_scope() s where not s.org_wide_read)
+      and (
+        carteira_user_id is null
+        or carteira_user_id = (select auth.uid())
+        or public.fn_empresa_atendida_por_mim(organization_id, id)
+      )
+    )
+  );
+
+-- Editar segue a mesma régua: no recorte, só a empresa da minha carteira (ou
+-- sem dono). Ver a empresa por atender um contato dela NÃO dá a edição.
+drop policy if exists companies_update on public.companies;
+create policy companies_update on public.companies
+  for update
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and public.fn_role_at_least(organization_id, 'agent')
+    and (
+      organization_id in (select s.organization_id from public.fn_contact_scope() s where s.org_wide_read)
+      or carteira_user_id is null
+      or carteira_user_id = (select auth.uid())
+    )
+  )
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and public.fn_role_at_least(organization_id, 'agent')
+  );
+drop policy if exists company_people_select on public.company_people;
+create policy company_people_select on public.company_people
+  for select using (
+    organization_id in (select public.fn_user_org_ids())
+    and exists (select 1 from public.companies co where co.id = company_id)
+  );
+drop policy if exists company_people_insert on public.company_people;
+create policy company_people_insert on public.company_people
+  for insert with check (
+    organization_id in (select public.fn_user_org_ids())
+    and public.fn_role_at_least(organization_id, 'agent')
+    and exists (select 1 from public.companies co where co.id = company_id)
+  );
+drop policy if exists company_people_update on public.company_people;
+create policy company_people_update on public.company_people
+  for update
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and public.fn_role_at_least(organization_id, 'agent')
+    and exists (select 1 from public.companies co where co.id = company_id)
+  )
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and public.fn_role_at_least(organization_id, 'agent')
+    and exists (select 1 from public.companies co where co.id = company_id)
+  );
+drop policy if exists company_people_delete on public.company_people;
+create policy company_people_delete on public.company_people
+  for delete using (
+    organization_id in (select public.fn_user_org_ids())
+    and public.fn_role_at_least(organization_id, 'agent')
+    and exists (select 1 from public.companies co where co.id = company_id)
+  );
+drop trigger if exists trg_companies_zz_nasce_na_carteira_de_quem_cria on public.companies;
+create trigger trg_companies_zz_nasce_na_carteira_de_quem_cria
+  before insert on public.companies
+  for each row execute function public.fn_companies_nasce_na_carteira_de_quem_cria();
