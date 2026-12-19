@@ -165,4 +165,7 @@ export interface TimelineItem {
 export interface TimelineItemView extends TimelineItem {
   actor_agent_name?: string | null;
   actor_user_name?: string | null;
+  /** Só na linha do tempo da EMPRESA: o contato a que o item pertence. */
+  contato_id?: string | null;
+  contato_nome?: string | null;
 }

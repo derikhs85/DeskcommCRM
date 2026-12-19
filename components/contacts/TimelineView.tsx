@@ -17,8 +17,11 @@ import type { TimelineItemView as TimelineItem } from "@/lib/types/contacts";
 import { activityLabel, actorName, actorShape } from "@/lib/leads/activity-vocabulary";
 
 interface Props {
+  /** O contato (ficha do contato) ou, com `eixo="companies"`, a empresa. */
   contactId: string;
   types?: string[];
+  /** `companies`: a linha do tempo de todos os contatos da empresa, com o nome de cada um. */
+  eixo?: "contacts" | "companies";
 }
 
 const ICON_MAP: Record<string, PhosphorIcon> = {
@@ -67,10 +70,10 @@ function summarizePayload(p: Record<string, unknown>): string {
   return "";
 }
 
-export function TimelineView({ contactId, types }: Props) {
+export function TimelineView({ contactId, types, eixo = "contacts" }: Props) {
   const localeDaData = useLocaleDeData();
   const t = useT();
-  const q = useTimeline(contactId, types);
+  const q = useTimeline(contactId, types, eixo);
 
   const grouped = useMemo(() => {
     const items: TimelineItem[] = q.data?.pages.flatMap((p) => p.data) ?? [];
@@ -174,6 +177,13 @@ export function TimelineView({ contactId, types }: Props) {
                         </span>
                         <span className="text-xs text-muted-foreground">{time}</span>
                       </div>
+                      {/* Na empresa, cada item diz de qual contato é: a conversa
+                          do comprador e a do gerente ficam lado a lado. */}
+                      {eixo === "companies" && it.contato_nome ? (
+                        <p className="text-xs text-muted-foreground" data-testid="timeline-contato">
+                          {it.contato_nome}
+                        </p>
+                      ) : null}
                       {corpo && (
                         // `title` dá o texto completo em hover/foco — sem ele o
                         // truncamento de uma linha só cortava nota sem nenhum

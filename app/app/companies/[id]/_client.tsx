@@ -21,6 +21,7 @@ import { AdicionarPessoaComContato } from "@/components/crm-b2b/AdicionarPessoaC
 import { EditarVinculo, type VinculoEmEdicao } from "@/components/crm-b2b/EditarVinculo";
 import { CartaoDaCarteiraDaEmpresa } from "@/components/crm-b2b/CartaoDaCarteiraDaEmpresa";
 import { CartaoDosEstabelecimentos } from "@/components/crm-b2b/CartaoDosEstabelecimentos";
+import { TimelineView } from "@/components/contacts/TimelineView";
 import { useAuth } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
 import { ROLE_RANK } from "@/lib/auth/types";
@@ -461,6 +462,16 @@ export function CompanyDetailClient({ id }: Props) {
             </ul>
           )}
         </Card>
+
+        {/* O histórico da EMPRESA: conversas, negócios e atividades de todos os
+            contatos dela, juntos — o comprador troca de celular e a história fica. */}
+        <section className="space-y-2 md:col-span-2" data-testid="historico-da-empresa">
+          <h2 className="font-medium">{t("Histórico da empresa")}</h2>
+          <p className="text-xs text-muted-foreground">
+            {t("Tudo o que aconteceu com os contatos desta empresa, do mais recente para o mais antigo.")}
+          </p>
+          <TimelineView contactId={id} eixo="companies" />
+        </section>
       </div>
 
       <BuscarEEscolher
