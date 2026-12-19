@@ -22,6 +22,11 @@ export function recebeCarteira(m: TeamMember): boolean {
   return !!m.accepted_at && !m.revoked_at && ["agent", "manager", "admin"].includes(m.role);
 }
 
+/** Troca os marcadores `{nome}` da frase já traduzida pelos valores. */
+function preencher(frase: string, valores: Record<string, string | number>): string {
+  return frase.replace(/\{(\w+)\}/g, (_, chave: string) => String(valores[chave] ?? ""));
+}
+
 function nomeDe(m: TeamMember): string {
   return m.full_name?.trim() || m.email || m.user_id;
 }
@@ -63,10 +68,11 @@ export function TransferirCarteiraClient() {
         return;
       }
       toast.success(
-        t("Carteira transferida: {e} empresa(s), {c} contato(s) e {n} negócio(s).")
-          .replace("{e}", String(r.empresas))
-          .replace("{c}", String(r.contatos))
-          .replace("{n}", String(r.negocios)),
+        preencher(t("Carteira transferida: {e} empresa(s), {c} contato(s) e {n} negócio(s)."), {
+          e: r.empresas,
+          c: r.contatos,
+          n: r.negocios,
+        }),
       );
       void qc.invalidateQueries({ queryKey: ["carteira-do-contato"] });
       void qc.invalidateQueries({ queryKey: ["carteira-da-empresa"] });
@@ -146,13 +152,14 @@ export function TransferirCarteiraClient() {
       {confirmando && nomeDeOrigem && nomeDeDestino ? (
         <div className="space-y-2 rounded-md border bg-muted/40 p-3 text-sm" data-testid="transferir-confirmacao">
           <p>
-            {t("Tudo o que está na carteira de {de} passa para {para}.")
-              .replace("{de}", nomeDe(nomeDeOrigem))
-              .replace("{para}", nomeDe(nomeDeDestino))}{" "}
+            {preencher(t("Tudo o que está na carteira de {de} passa para {para}."), {
+              de: nomeDe(nomeDeOrigem),
+              para: nomeDe(nomeDeDestino),
+            })}{" "}
             {levarNegocios
-              ? t("Os negócios abertos no nome de {de} também passam. Negócios de outros vendedores não mudam.").replace(
-                  "{de}",
-                  nomeDe(nomeDeOrigem),
+              ? preencher(
+                  t("Os negócios abertos no nome de {de} também passam. Negócios de outros vendedores não mudam."),
+                  { de: nomeDe(nomeDeOrigem) },
                 )
               : t("Os negócios abertos continuam com quem estão.")}
           </p>

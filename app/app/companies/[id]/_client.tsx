@@ -20,6 +20,7 @@ import { CamposDoVinculo, VINCULO_VAZIO, type Vinculo } from "@/components/crm-b
 import { AdicionarPessoaComContato } from "@/components/crm-b2b/AdicionarPessoaComContato";
 import { EditarVinculo, type VinculoEmEdicao } from "@/components/crm-b2b/EditarVinculo";
 import { CartaoDaCarteiraDaEmpresa } from "@/components/crm-b2b/CartaoDaCarteiraDaEmpresa";
+import { CartaoDosEstabelecimentos } from "@/components/crm-b2b/CartaoDosEstabelecimentos";
 import { useAuth } from "@/hooks/auth/AuthProvider";
 import { useT } from "@/hooks/i18n/useT";
 import { ROLE_RANK } from "@/lib/auth/types";
@@ -274,6 +275,9 @@ export function CompanyDetailClient({ id }: Props) {
       <CartaoDaCarteiraDaEmpresa companyId={id} aoSalvar={() => void load()} />
 
       <div className="grid gap-4 md:grid-cols-2">
+        {/* Matriz e filiais pela raiz do CNPJ — calculado, sem vínculo gravado. */}
+        <CartaoDosEstabelecimentos companyId={id} />
+
         <Card className="space-y-2 p-4">
           <h2 className="font-medium">{t("Dados cadastrais")}</h2>
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
