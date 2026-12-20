@@ -41,6 +41,8 @@ export interface AtendimentoConfig {
    * são de outro vendedor. Desligado é o padrão do produto.
    */
   esconder_contatos_de_outros_vendedores: boolean;
+  /** 9902 — o Atendente cadastra, mas não edita, não apaga e não define dono. */
+  vendedor_so_consulta_cadastro: boolean;
   /** `null` = nunca devolve sozinho (o padrão do produto). */
   handoff_return_after_minutes: number | null;
   /** "A conversa fica com quem atendeu" — desligado é o padrão do produto. */
@@ -355,6 +357,31 @@ export function AtendimentoForm({
             </span>
           </label>
         ) : null}
+
+        <label
+          className="flex cursor-pointer items-start gap-3 border-t pt-4"
+          data-testid="vendedor-so-consulta-cadastro"
+        >
+          <input
+            type="checkbox"
+            checked={form.vendedor_so_consulta_cadastro}
+            disabled={isPending}
+            onChange={(e) =>
+              setForm((f) => ({ ...f, vendedor_so_consulta_cadastro: e.target.checked }))
+            }
+            className="mt-1 h-4 w-4 shrink-0 accent-primary"
+          />
+          <span className="space-y-1">
+            <span className="block text-sm font-medium">
+              {t("Vendedor só consulta contatos e empresas")}
+            </span>
+            <span className="block text-xs text-muted-foreground">
+              {t(
+                "Ligado, o Atendente cadastra contato e empresa nova, que já nascem na carteira dele, mas não edita, não apaga e não põe ninguém como dono, nem ao assumir uma conversa. Gerente e Administrador continuam fazendo tudo.",
+              )}
+            </span>
+          </span>
+        </label>
 
         {form.visibility_mode === "own_and_sector" ? (
           <p

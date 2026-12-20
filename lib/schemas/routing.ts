@@ -273,6 +273,8 @@ export const atendimentoConfigPatchSchema = routingConfigSchema.extend({
    * preserva o que já valia.
    */
   esconder_contatos_de_outros_vendedores: z.boolean().optional(),
+  /** 9902 — "vendedor só consulta". Omitido preserva o que já valia. */
+  vendedor_so_consulta_cadastro: z.boolean().optional(),
   /**
    * Opcional pela MESMA razão de `visibility_mode`: a rota preserva o prazo em
    * vigor quando a chave não vem — um cliente antigo, que só conhece o modo de
@@ -350,6 +352,7 @@ export function mesclarSettingsDeAtendimento(
   const {
     visibility_mode,
     esconder_contatos_de_outros_vendedores,
+    vendedor_so_consulta_cadastro,
     destino_do_handoff,
     handoff_return_after_minutes,
     conversation_stays_with_attendant,
@@ -399,6 +402,15 @@ export function mesclarSettingsDeAtendimento(
         ? { ...(crmAtual as Record<string, unknown>) }
         : {};
     crm.esconder_contatos_de_outros_vendedores = esconder_contatos_de_outros_vendedores;
+    settings.crm = crm;
+  }
+  if (vendedor_so_consulta_cadastro !== undefined) {
+    const crmAtual = settings.crm;
+    const crm =
+      crmAtual !== null && typeof crmAtual === "object" && !Array.isArray(crmAtual)
+        ? { ...(crmAtual as Record<string, unknown>) }
+        : {};
+    crm.vendedor_so_consulta_cadastro = vendedor_so_consulta_cadastro;
     settings.crm = crm;
   }
   /**

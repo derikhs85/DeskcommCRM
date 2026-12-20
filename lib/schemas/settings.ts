@@ -1010,6 +1010,13 @@ export const crmSettingsSchema = z
      */
     esconder_contatos_de_outros_vendedores: z.boolean().catch(false),
     /**
+     * `vendedor_so_consulta_cadastro` (migration 9902): o Atendente cadastra
+     * contato e empresa (nascem na carteira dele), mas não edita, não apaga e
+     * não define dono. Quem age é a RLS e os gatilhos do banco. Desligada de
+     * fábrica; só o booleano `true` liga.
+     */
+    vendedor_so_consulta_cadastro: z.boolean().catch(false),
+    /**
      * `tag_de_contato_novo` (doc 436, opção B; ideia do #5441): a etiqueta que
      * a ficha recebe ao NASCER de uma conversa ou importação. Quem a aplica é o
      * banco, no ramo de INSERT de `fn_upsert_wa_contact` (migration 9611), que
@@ -1032,6 +1039,7 @@ export const crmSettingsSchema = z
     pos_venda_dias: 0,
     duplicados_por_nome: false,
     esconder_contatos_de_outros_vendedores: false,
+    vendedor_so_consulta_cadastro: false,
     tag_de_contato_novo: undefined,
   });
 
@@ -1242,6 +1250,15 @@ export function esconderContatosDeOutrosVendedoresLigado(settings: unknown): boo
       ? (settings as Record<string, unknown>).crm
       : undefined;
   return crmSettingsSchema.parse(crm ?? {}).esconder_contatos_de_outros_vendedores === true;
+}
+
+/** Lê a opção "vendedor só consulta" (migration 9902) pela mesma régua do banco. */
+export function vendedorSoConsultaLigado(settings: unknown): boolean {
+  const crm =
+    settings && typeof settings === "object" && !Array.isArray(settings)
+      ? (settings as Record<string, unknown>).crm
+      : undefined;
+  return crmSettingsSchema.parse(crm ?? {}).vendedor_so_consulta_cadastro === true;
 }
 
 /**
