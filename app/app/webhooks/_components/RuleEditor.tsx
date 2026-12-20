@@ -61,6 +61,8 @@ import {
   INTERVALO_POR_CONTATO_MIN_HORAS,
   horasDoIntervaloDaTela,
   horasDoIntervaloNaConfig,
+  gatilhoOfereceLimitePorContato,
+  chaveDeUmaVezPorContato,
 } from "@/lib/automation/limite-por-contato";
 import {
   CAMPOS_ALTERAVEIS_DO_NEGOCIO,
@@ -657,6 +659,18 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
   const ehGatilhoDeTempo =
     triggerEvent === GATILHO_SILENCIO || triggerEvent === GATILHO_ETAPA_PARADA;
   const ehGatilhoDeNovoContato = triggerEvent === "lead.created";
+  /**
+   * #2974 — O LIMITE POR CONTATO NÃO É DO GATILHO DE CONTATO NOVO.
+   *
+   * O motor (`engine.ts`) aplica `uma_vez_por_contato` e `repetir_apos_horas` a
+   * QUALQUER regra cujo evento resolva um contato — a trava nunca olhou o
+   * gatilho. Só a tela desenhava os dois controles dentro da caixa do contato
+   * novo, e quem monta um aviso no gatilho de mensagem recebida (recesso, fora
+   * de horário) não tinha como pedir "uma vez só": o cliente respondia e levava
+   * o mesmo texto de volta, a cada mensagem. A lista mora em
+   * `limite-por-contato.ts`, com o desenho da regra.
+   */
+  const ofereceLimitePorContato = gatilhoOfereceLimitePorContato(triggerEvent);
   const ehGatilhoDoAniversario = triggerEvent === "contact.birthday";
   const ehGatilhoDoComentario = triggerEvent === GATILHO_COMENTARIO;
   // #6317 — o gatilho de comentário só dispara se a assinatura do canal social
@@ -798,10 +812,12 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
                   gatilhoDaTela: triggerEvent,
                   configDaTela: {
                     webhook_source_id: webhookSourceId === QUALQUER_FONTE ? null : webhookSourceId,
-                    // Ligado OU desligado, sempre gravado (#2974): omitir o
-                    // `false` faria o merge abaixo manter um `true` guardado e a
-                    // opção não poderia ser desligada pela tela.
-                    uma_vez_por_contato: umaVezPorContato,
+                    // Ligado, ou desligado sobre uma chave guardada (#2974):
+                    // omitir o `false` faria o merge abaixo manter um `true` e a
+                    // opção não poderia ser desligada pela tela; gravá-lo sempre
+                    // daria a chave a quem nunca a pediu — ver
+                    // `chaveDeUmaVezPorContato`.
+                    ...chaveDeUmaVezPorContato(triggerEvent, umaVezPorContato, rule?.trigger_config),
                     ...(horas !== null ? { repetir_apos_horas: horas } : {}),
                   },
                 });
@@ -839,10 +855,29 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
                       palavras: separarPorVirgula(configDoComentarioNaTela.palavras),
                     },
                   })
+                : gatilhoOfereceLimitePorContato(triggerEvent)
+                  ? (() => {
+                      // Mesma trilha do gatilho de contato novo: o N pela régua
+                      // compartilhada, e "sem intervalo" APAGA a chave depois do
+                      // merge — omitir deixaria um `repetir_apos_horas` guardado
+                      // para sempre, sem como desligar pela tela.
+                      const horas = horasDoIntervaloDaTela(repetirAposHoras, umaVezPorContato);
+                      const config = configAoSalvarDaTela({
+                        gatilhoDaRegra: rule?.trigger_event,
+                        configDaRegra: rule?.trigger_config,
+                        gatilhoDaTela: triggerEvent,
+                        configDaTela: {
+                          ...chaveDeUmaVezPorContato(triggerEvent, umaVezPorContato, rule?.trigger_config),
+                          ...(horas !== null ? { repetir_apos_horas: horas } : {}),
+                        },
+                      });
+                      if (horas === null) delete config.repetir_apos_horas;
+                      return config;
+                    })()
                 : // Gatilho sem configuração própria: `configDaTela` vazio devolve o
               // que está guardado quando o gatilho não mudou — é assim que uma
               // opção gravada pela API (o "uma vez por contato", #2974, cujo
-              // controle só é desenhado no gatilho de contato novo) sobrevive a
+              // controle é desenhado nos gatilhos que o oferecem) sobrevive a
               // abrir e salvar nesta gaveta em vez de sumir. Trocando o gatilho,
               // o resultado é `{}`, como sempre foi.
               configAoSalvarDaTela({
@@ -939,9 +974,16 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
                 <p className="text-xs text-muted-foreground">
                   {t("Escolha uma fonte para limitar esta automação a um formulário. Qualquer fonte mantém o comportamento geral.")}
                 </p>
-                {/* #2974 — o limite por contato. Fica no gatilho de contato novo,
-                    que é o caso relatado (o lead volta pelo mesmo anúncio e
-                    recebia a sequência inteira outra vez). */}
+              </div>
+            ) : null}
+
+            {ofereceLimitePorContato ? (
+              <div className="space-y-1 rounded-sm border border-border p-3" data-testid="limite-por-contato">
+                <Label>{t("Quantas vezes por contato")}</Label>
+                {/* #2974 — o limite por contato. Nasceu no gatilho de contato
+                    novo (o lead voltava pelo mesmo anúncio e recebia a sequência
+                    inteira outra vez) e vale igual no de mensagem recebida: lá o
+                    cliente responde o aviso e leva o mesmo texto de volta. */}
                 <label className="mt-3 flex items-center gap-2 text-sm">
                   <input
                     type="checkbox"
@@ -951,7 +993,9 @@ export function RuleEditor({ open, onOpenChange, rule }: Props) {
                   {t("Rodar no máximo uma vez por contato")}
                 </label>
                 <p className="text-xs text-muted-foreground">
-                  {t("Ligado, esta automação roda uma única vez para cada contato: se ele voltar pelo mesmo anúncio, a sequência não repete. A execução fica registrada na aba Atividade, e a próxima entrada deste contato só registra que a regra foi pulada.")}
+                  {ehGatilhoDeNovoContato
+                    ? t("Ligado, esta automação roda uma única vez para cada contato: se ele voltar pelo mesmo anúncio, a sequência não repete. A execução fica registrada na aba Atividade, e a próxima entrada deste contato só registra que a regra foi pulada.")
+                    : t("Ligado, esta automação roda uma única vez para cada contato: quando ele responder, a mensagem não sai de novo. A aba Atividade registra que a regra foi pulada.")}
                 </p>
                 {/* #2974, fatia 2 — o intervalo mínimo. Fica AO LADO do
                     checkbox, e não numa terceira opção: são o mesmo limite por

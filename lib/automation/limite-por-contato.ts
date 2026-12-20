@@ -80,3 +80,66 @@ export function horasDoIntervaloDaTela(
   if (!/^\d+$/.test(limpo)) return null;
   return horasDoIntervalo(Number(limpo));
 }
+
+/**
+ * OS GATILHOS EM QUE A TELA OFERECE O LIMITE POR CONTATO.
+ *
+ * O MOTOR nunca olhou o gatilho: `engine.ts` aplica as duas réguas a qualquer
+ * regra cujo evento resolva um contato. Quem restringia era só o desenho da
+ * tela, e por isso um aviso no gatilho de MENSAGEM RECEBIDA (recesso, fora de
+ * horário) não tinha como pedir "uma vez só" — o cliente respondia o aviso e
+ * levava o mesmo texto de volta, a cada mensagem.
+ *
+ * A lista mora aqui, e não em cada tela, pelo motivo de sempre deste módulo: o
+ * editor da gaveta (`RuleEditor`) e o desenho da regra (`desenho-da-regra.ts`)
+ * montam o MESMO `trigger_config`, e duas listas divergem no primeiro gatilho
+ * que só um lado recebe.
+ */
+export const GATILHOS_COM_LIMITE_POR_CONTATO: readonly string[] = [
+  "lead.created",
+  "message.received",
+];
+
+/** O gatilho oferece "uma vez por contato" / "não repetir por N horas"? */
+export function gatilhoOfereceLimitePorContato(evento: string | null | undefined): boolean {
+  return typeof evento === "string" && GATILHOS_COM_LIMITE_POR_CONTATO.includes(evento);
+}
+
+/**
+ * A CHAVE `uma_vez_por_contato` A GRAVAR — ou NADA.
+ *
+ * Duas exigências que se contrariam, e esta função é o acordo entre elas:
+ *
+ *   - o `false` EXPLÍCITO precisa ser gravado para DESLIGAR a opção, porque
+ *     `configAoSalvarDaTela` faz merge com o guardado e omitir a chave
+ *     manteria um `true` para sempre (o defeito que o #2974 veio consertar);
+ *   - a regra que nunca conheceu a opção não pode GANHAR a chave só por passar
+ *     pela tela: "abrir e salvar sem mexer não muda a regra" é invariante
+ *     medido (`desenho-da-regra.test.ts`), e com o controle agora desenhado
+ *     também no gatilho de MENSAGEM RECEBIDA toda regra de aviso automático
+ *     passaria a carregar uma chave que ninguém pediu.
+ *
+ * O acordo, por gatilho:
+ *
+ *   - `lead.created` grava o `false` SEMPRE, como desde o #2974 — o controle
+ *     esteve na tela desde que esse gatilho existe, então a chave é o estado
+ *     da caixa, e mudar isso agora mexeria em regras antigas sem motivo;
+ *   - nos gatilhos que passaram a oferecer o controle DEPOIS, grava quando a
+ *     opção está ligada ou quando a chave JÁ está guardada — que é exatamente
+ *     quando desligar tem o que desfazer.
+ */
+export const GATILHO_QUE_SEMPRE_GRAVA_A_CHAVE = "lead.created";
+
+export function chaveDeUmaVezPorContato(
+  evento: string | null | undefined,
+  umaVezPorContato: boolean,
+  configGuardada: unknown,
+): Record<string, boolean> {
+  if (umaVezPorContato) return { uma_vez_por_contato: true };
+  if (evento === GATILHO_QUE_SEMPRE_GRAVA_A_CHAVE) return { uma_vez_por_contato: false };
+  const guardada =
+    configGuardada && typeof configGuardada === "object" && !Array.isArray(configGuardada)
+      ? (configGuardada as Record<string, unknown>)
+      : null;
+  return guardada && "uma_vez_por_contato" in guardada ? { uma_vez_por_contato: false } : {};
+}

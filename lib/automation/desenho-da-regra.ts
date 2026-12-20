@@ -20,7 +20,12 @@
  * posição dele na fila e o devolve byte a byte, sem editar.
  */
 import { configAoSalvarDaTela } from "@/lib/automation/config-ao-salvar";
-import { horasDoIntervaloDaTela, horasDoIntervaloNaConfig } from "@/lib/automation/limite-por-contato";
+import {
+  chaveDeUmaVezPorContato,
+  gatilhoOfereceLimitePorContato,
+  horasDoIntervaloDaTela,
+  horasDoIntervaloNaConfig,
+} from "@/lib/automation/limite-por-contato";
 import {
   GATILHO_DE_DATA_DO_FUNIL,
   configDoGatilhoDeData,
@@ -318,7 +323,7 @@ export function triggerConfigDaTela(
       },
     });
   }
-  if (evento === "lead.created") {
+  if (gatilhoOfereceLimitePorContato(evento)) {
     // O intervalo mínimo por contato (#2974, fatia 2). Três cuidados:
     //
     //   - campo vazio = SEM intervalo, e isso precisa APAGAR o que está
@@ -337,12 +342,14 @@ export function triggerConfigDaTela(
     const config = configAoSalvarDaTela({
       ...base,
       configDaTela: {
-        webhook_source_id: tela.fonte,
+        // A fonte do formulário é só do gatilho de contato novo; o limite por
+        // contato vale em todos os de `GATILHOS_COM_LIMITE_POR_CONTATO`.
+        ...(evento === "lead.created" ? { webhook_source_id: tela.fonte } : {}),
         // Sempre gravado, ligado OU desligado (#2974): ver o comentário de
         // `TelaDoGatilho.umaVezPorContato` — omitir o `false` impediria
         // desligar a opção, porque `configAoSalvarDaTela` faz merge com o que
         // está guardado.
-        uma_vez_por_contato: tela.umaVezPorContato,
+        ...chaveDeUmaVezPorContato(evento, tela.umaVezPorContato, base.configDaRegra),
         ...(horas !== null ? { repetir_apos_horas: horas } : {}),
       },
     });
